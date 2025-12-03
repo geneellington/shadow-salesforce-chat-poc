@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: "Shadow Salesforce Chat \u2192 Amazon Connect (Contact Lens) PoC"
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 10
+    MemorySize: 256
+    Tracing: Active
+Parameters:
+  ConnectInstanceId:
+    Type: String
+    Description: Amazon Connect Instance ID (e.g., abcdefgh-1234-5678-90ab-cdef12345678)
+  ShadowChatFlowId:
+    Type: String
+    Description: Contact flow ID for the ShadowSalesforceChatFlow
+  TableName:
+    Type: String
+    Default: SfChatMirrorTable
+    Description: "DynamoDB table name for SF\u2194Connect chat mapping"
+  ChatStreamingSnsArn:
+    Type: String
+    Default: arn:aws:sns:us-east-1:758340002747:shadow-chat
+Resources:
+  SfChatMirrorTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName:
+        Ref: TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: sfChatId
+        AttributeType: S
+      KeySchema:
+      - AttributeName: sfChatId
+        KeyType: HASH
+  ShadowSalesforceChatFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ShadowSalesforceChatFunction
+      CodeUri: ShadowSalesforceChatFunction
+      Runtime: nodejs20.x
+      Handler: src/app.handler
+      Timeout: 25
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Ref: TableName
+          CONNECT_INSTANCE_ID:
+            Ref: ConnectInstanceId
+          SHADOW_FLOW_ID:
+            Ref: ShadowChatFlowId
+          CHAT_STREAMING_SNS_ARN:
+            Ref: ChatStreamingSnsArn
+      Policies:
+      - AWSLambdaBasicExecutionRole
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: TableName
+      - Statement:
+          Effect: Allow
+          Action:
+          - connect:StartChatContact
+          - connect:CreateParticipantConnection
+          - connect:SendMessage
+          - connect:DisconnectParticipant
+          Resource: '*'
+      Events:
+        SfChatEventsApi:
+          Type: Api
+          Properties:
+            Path: /sf-chat-events
+            Method: post
+        SfChatDemo:
+          Type: Api
+          Properties:
+            Path: /shadow-chat-demo
+            Method: GET
+    Metadata:
+      SamResourceId: ShadowSalesforceChatFunction

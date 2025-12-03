@@ -1,0 +1,61 @@
+# Shadow Salesforce Chat PoC
+
+## Purpose
+
+This proof of concept simulates a "shadow" Amazon Connect chat session for a Salesforce Chat conversation. The goal is to allow Amazon Connect + Contact Lens to capture and analyze both sides of the chat.
+
+## Architecture
+
+- API Gateway → Lambda (`src/app.js`)
+- Amazon Connect (chat + multi-party + streaming)
+- DynamoDB table `SfChatMirrorTable`
+- Inline HTML demo UI served by the Lambda
+
+## Lambda behavior
+
+- `eventType = "session_start"`
+  - Calls `StartChatContact` on Amazon Connect.
+  - Creates customer participant ("SF-Customer").
+  - Optionally enables StartContactStreaming to SNS.
+  - Creates a customer WebSocket + connection credentials.
+  - Writes a row in `SfChatMirrorTable` with `state = PENDING_BOT`.
+  - Returns `sfChatId`, `wsUrl`, and tokens.
+
+- `eventType = "bot_join"`
+  - Looks up row by `sfChatId`.
+  - Calls `CreateParticipant` (CUSTOM_BOT) and `CreateParticipantConnection`.
+  - Updates the row with bot tokens and `state = OPEN`.
+
+- `eventType = "customer_message" / "agent_message"`
+  - Loads row by `sfChatId`.
+  - Sends `SendMessage` using customer or bot `ConnectionToken`.
+
+## DynamoDB schema
+
+Table: `SfChatMirrorTable`
+
+- Partition key: `sfChatId` (string)
+- Attributes:
+  - `sfChatId`
+  - `connectContactId`
+  - `customerParticipantToken`, `customerConnectionToken`
+  - `botParticipantToken`, `botConnectionToken` (after bot_join)
+  - `state` ("PENDING_BOT", "OPEN")
+  - `createdAt`
+
+## Demo UI
+
+The Lambda returns an HTML page on `GET /sf-chat-events`:
+
+1. Click **Start Chat**
+   - Starts the chat and opens a WebSocket.
+2. Click **Join Bot**
+   - Adds the ShadowBot participant.
+3. Use **Send as Customer** and **Send as Agent/Bot**
+   - Sends messages on both legs and logs events.
+
+## Known limitations / open questions
+
+- Attempting to auto-join the bot immediately after `StartChatContact` in the same invocation returns `InvalidRequestException`.
+- Contact Lens sentiment currently appears on the customer leg; bot/agent leg may show `N/A` sentiment.
+- Behavior for multi-party chat + CUSTOM_BOT vs AGENT may require further guidance from AWS.

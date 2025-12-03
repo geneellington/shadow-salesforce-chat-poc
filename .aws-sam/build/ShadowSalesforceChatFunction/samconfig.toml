@@ -1,0 +1,15 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "shadow-salesforce-chat-poc"
+resolve_s3 = true
+s3_prefix = "shadow-salesforce-chat-poc"
+profile = "ttecdigital_poweruseraccess-758340002747"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = true
+parameter_overrides = "ConnectInstanceId=\"ab3bf8a4-dc92-4640-8920-f51d1bd24f95\" ShadowChatFlowId=\"0d01c19d-62ef-4b47-b021-8a4949d9038a\" TableName=\"SfChatMirrorTable\""
+image_repositories = []
+
+[default.global.parameters]
+region = "us-east-1"
